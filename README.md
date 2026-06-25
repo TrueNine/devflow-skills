@@ -1,8 +1,13 @@
 # DevFlow Skills
 
-简体中文 | [English](README.en.md)
+DevFlow Skills 是一组面向 Codex 和 OpenCode 的工程工作流 skills。它把 DDD、Glue Coding、TDD、计划、执行、调试、评审、验证和分支收尾组织成一套可组合的强制工作流。
 
-DevFlow Skills 是一组面向 Codex 的工程工作流 skills。它把 DDD、Glue Coding、TDD、计划、执行、调试、评审、验证和分支收尾组织成一套可组合的强制工作流。
+插件还包含一个保护分支 hook：在 `main`、`dev`、`develop`、`devlop`
+等常见集成分支上启动会话时提醒切换新分支；在这些分支上拦截写文件、
+修改索引、提交、重置、依赖安装和直接 push 等污染操作，并提示改用新分支
+和 PR 流程。Codex hook 配置位于 `hooks/hooks.codex.json`，并由
+`.codex-plugin/plugin.json` 声明为插件 companion；OpenCode 本地插件入口位于 `.opencode/plugin/devflow-skills.ts`。
+另有主 Agent 禁写 hook：所有分支上主 Agent 只能协调、审查和验证，代码写入必须交给 worker/subagent 或 OpenCode subagent。
 
 ## 重要：必须开启 Plan 模式
 
@@ -19,100 +24,136 @@ DevFlow Skills 是一组面向 Codex 的工程工作流 skills。它把 DDD、Gl
 
 不要把 Plan 模式当成可选步骤；它是 DevFlow 工作流的入口保护。
 
-## 安装
+## 安装为 Codex Plugin
 
-从仓库根目录安装全部 skills：
+本仓库只支持 Codex Plugin 安装方式，避免独立 skill 安装命令与插件目录结构漂移。
+Marketplace 和插件 manifest 位于：
 
-```bash
-npx skills add https://github.com/LiTeXz/devflow-skills.git -g -a codex --skill engineering-workflow-router resumable-workflow-guard ddd-event-storming-design glue-coding ddd-to-tdd-handoff implementation-planning executing-implementation-plan systematic-debugging verification-before-completion requesting-code-review receiving-code-review finishing-development-branch parallel-agent-orchestration tdd-skill spring-web-boundaries
+```text
+.codex-plugin/marketplace.json
+.codex-plugin/plugin.json
+skills/
 ```
 
-安装单个 skill：
+从远程仓库添加 marketplace：
 
 ```bash
-npx skills add https://github.com/LiTeXz/devflow-skills/tree/main/engineering-workflow-router -g -a codex
+codex plugin marketplace add LiTeXz/devflow-skills
 ```
 
-安装完成后，重启 Codex 才会加载新的 skill。
+<details>
+<summary>本地开发安装</summary>
 
-## Skills
+> [!NOTE]
+> 只有在开发或调试当前 checkout 时，才需要从仓库根目录添加本地 marketplace。
 
-- `engineering-workflow-router`：开发、重构、修 bug、建模、评审、验证、分支收尾的入口调度器。
-- `resumable-workflow-guard`：为长任务、续跑和易中断工作建立检查点、恢复入口和交接记录。
-- `ddd-event-storming-design`：从事件风暴和 CQRS 出发做纯 DDD 领域建模。
-- `glue-coding`：在领域结论清楚后，先查找本项目样板间、相似实现和规范，只实现差异点。
-- `ddd-to-tdd-handoff`：把已确认的 DDD 产物转换成可执行 TDD 切片。
-- `implementation-planning`：编码前生成小步、可验证的实现计划。
-- `executing-implementation-plan`：先复核计划，再一次执行一个任务并记录验证证据。
-- `systematic-debugging`：先复现，再定位根因，最后用回归测试保护修复。
-- `verification-before-completion`：完成前检查用户要求、变更文件、命令证据、未跑检查、剩余风险。
-- `requesting-code-review`：实现完成后做以 bug 和测试缺口为中心的自查。
-- `receiving-code-review`：逐条处理 review feedback，分类、修复、验证。
-- `finishing-development-branch`：提交、推送、PR 或交接前检查工作区和中文 Conventional Commit。
-- `parallel-agent-orchestration`：在文件范围不重叠时拆分并行 agent 工作。
-- `tdd-skill`：项目无关的 RED/GREEN/REFACTOR TDD 工作流和协议校验。
-- `spring-web-boundaries`：Spring Web controller、endpoint、validation、security、上传下载、导出和 service 边界规则。
+```bash
+codex plugin marketplace add .
+```
+
+</details>
+
+更新 marketplace 缓存：
+
+```bash
+codex plugin marketplace upgrade devflow-skills
+```
+
+然后在 Codex App 的 Plugins 页面安装 `devflow-skills`。安装完成后，开启新线程以加载新的 plugin skills 和 hook。
+
+## 本地安装为 OpenCode Plugin
+
+OpenCode 当前按本地 checkout 使用。仓库已提供 `.opencode/plugin/devflow-skills.ts`，从仓库根目录启动 OpenCode 时会自动发现该插件；在其他项目中使用时，可在目标项目的 `opencode.json` 中引用本仓库插件并加载 skills：
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugin": ["/absolute/path/to/devflow-skills/.opencode/plugin/devflow-skills.ts"],
+  "skills": {
+    "paths": ["/absolute/path/to/devflow-skills/skills"]
+  }
+}
+```
+
+OpenCode 插件会复用同一套保护规则：主 Agent 禁写、subagent 可在非保护分支写入、保护分支写入拦截、所有 agent 的 `git push` 全局拦截。修改 `opencode.json`、插件或 skills 后，需要退出并重启 OpenCode 才会重新加载。
 
 ## 技能组合图
 
 ```text
 用户提出需求
   -> engineering-workflow-router
-    -> 长任务/续跑/易中断：resumable-workflow-guard
-    -> 领域复杂：ddd-event-storming-design
-    -> 领域已清楚且存在相似实现：glue-coding
-    -> 设计已确认且要实现：ddd-to-tdd-handoff
-    -> 多步骤实现：implementation-planning
-    -> 开始编码：executing-implementation-plan
-      -> 每个行为切片：tdd-skill
-      -> Spring Web 变更：spring-web-boundaries
-      -> 失败/异常：systematic-debugging
-    -> 完成实现：requesting-code-review
-    -> 修 review：receiving-code-review
-    -> 最终声明完成：verification-before-completion
-    -> 提交/PR：finishing-development-branch
+  -> 长任务/续跑/易中断：resumable-workflow-guard
+  -> 领域复杂：ddd-event-storming-design
+  -> 领域已清楚且存在相似实现：glue-coding
+  -> 设计已确认且要实现：ddd-to-tdd-handoff
+  -> 多步骤实现：implementation-planning
+  -> 开始编码：executing-implementation-plan
+    -> 每个行为切片：tdd-skill
+    -> Spring Web 变更：spring-web-boundaries
+    -> 失败/异常：systematic-debugging
+  -> 完成实现：requesting-code-review
+  -> 修 review：receiving-code-review
+  -> 最终声明完成：verification-before-completion
+  -> 提交/PR：finishing-development-branch
 ```
 
 ## 仓库结构
 
 ```text
-engineering-workflow-router/
-resumable-workflow-guard/
-ddd-event-storming-design/
-glue-coding/
-ddd-to-tdd-handoff/
-implementation-planning/
-executing-implementation-plan/
-systematic-debugging/
-verification-before-completion/
-requesting-code-review/
-receiving-code-review/
-finishing-development-branch/
-parallel-agent-orchestration/
-tdd-skill/
-spring-web-boundaries/
+.codex-plugin/plugin.json
+.opencode/plugin/devflow-skills.ts
+hooks/
+scripts/
+skills/
+src/shared/          # 共享工具库
+package.json
+tsconfig.json
+bunfig.toml
 ```
 
-每个目录都是一个独立 Codex skill，包含必需的 `SKILL.md`，以及可选的 `agents/`、`references/`、`scripts/`、`templates/`。
+本仓库使用 TypeScript + Bun 运行时，通过 pnpm 管理依赖。
 
-## 校验
+`skills/` 下的每个目录都是一个独立 Codex skill，包含必需的 `SKILL.md`，
+以及可选的 `agents/`、`references/`、`scripts/`、`templates/`。
 
-格式校验：
+## 开发
+
+### 安装依赖
 
 ```bash
-python -X utf8 ~/.codex/skills/.system/skill-creator/scripts/quick_validate.py engineering-workflow-router
+pnpm install
 ```
+
+### 运行测试
+
+```bash
+pnpm test
+```
+
+### 类型检查
+
+```bash
+pnpm typecheck
+```
+
+### 校验
 
 TDD 协议回归：
 
 ```bash
-python -X utf8 tdd-skill/scripts/run_protocol_examples.py
+bun test skills/tdd-skill/scripts/
 ```
 
 DDD 设计校验回归：
 
 ```bash
-python -X utf8 ddd-event-storming-design/scripts/run_design_examples.py
+bun test skills/ddd-event-storming-design/scripts/
+```
+
+Hook 回归：
+
+```bash
+bun test scripts/
 ```
 
 ## Commit Message
